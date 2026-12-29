@@ -1,0 +1,258 @@
+@import "tailwindcss";
+
+@theme {
+  --color-forest: #073f35;
+  --color-forest-deep: #052e27;
+  --color-teal-brand: #075b59;
+  --color-gold: #c4a84a;
+  --color-gold-dark: #937721;
+  --color-gold-soft: #f7f3e4;
+  --color-mint: #f0f8f5;
+  --color-ink: #142522;
+  --color-ink-muted: #4b5d59;
+
+  --font-display: "Playfair Display", Georgia, Cambria, serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    background-color: #ffffff;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  h1,
+  h2 {
+    text-wrap: balance;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    outline-color: #c4a84a;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================
+   Professional Healthcare Motion System
+   Calm, deliberate settling curves (compositor-only properties)
+   ============================================================ */
+
+@keyframes bmcFadeUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes bmcScaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes bmcPageEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes bmcModalEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-page-enter {
+  animation: bmcPageEnter 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-modal-enter {
+  animation: bmcModalEnter 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Hero immediate staggered entrance */
+.hero-enter {
+  animation: bmcFadeUp 580ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.hero-tile-enter {
+  animation: bmcScaleIn 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.delay-1 {
+  animation-delay: 60ms;
+}
+.delay-2 {
+  animation-delay: 140ms;
+}
+.delay-3 {
+  animation-delay: 220ms;
+}
+.delay-4 {
+  animation-delay: 300ms;
+}
+.delay-5 {
+  animation-delay: 380ms;
+}
+
+/* Scroll-triggered reveal */
+.bmc-reveal {
+  opacity: 0;
+  transform: translate3d(0, 20px, 0);
+  transition:
+    opacity 620ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 620ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: opacity, transform;
+}
+
+.bmc-reveal.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+/* Interactive card lift */
+.bmc-card-lift {
+  transition:
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 200ms ease;
+}
+
+.bmc-card-lift:hover {
+  transform: translate3d(0, -3px, 0);
+  box-shadow: 0 12px 28px -12px rgba(7, 63, 53, 0.18);
+}
+
+.bmc-card-lift:active {
+  transform: translate3d(0, -1px, 0);
+}
+
+/* Subtle button press feel */
+.bmc-btn {
+  transition:
+    transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.bmc-btn:hover {
+  transform: translate3d(0, -1px, 0);
+}
+
+.bmc-btn:active {
+  transform: translate3d(0, 0, 0) scale(0.985);
+}
+
+/* Animated SVG wave connector in Care Journey section */
+.journey-path {
+  stroke-dasharray: 1200;
+  stroke-dashoffset: 1200;
+  transition: stroke-dashoffset 1350ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.journey-path.is-visible {
+  stroke-dashoffset: 0;
+}
+
+/* Smooth FAQ accordion reveal */
+.faq-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 280ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 240ms ease;
+}
+
+.faq-panel.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.faq-panel-inner {
+  overflow: hidden;
+}
+
+/* Image zoom hover inside framed containers */
+.bmc-img-zoom img {
+  transition: transform 520ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.bmc-img-zoom:hover img {
+  transform: scale(1.035);
+}
+
+/* Respect user accessibility preferences */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-page-enter,
+  .animate-modal-enter,
+  .hero-enter,
+  .hero-tile-enter {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .bmc-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  .journey-path {
+    stroke-dashoffset: 0 !important;
+    transition: none !important;
+  }
+  .bmc-card-lift,
+  .bmc-btn,
+  .faq-panel,
+  .bmc-img-zoom img {
+    transition: none !important;
+  }
+}
+
+@media print {
+  header,
+  footer,
+  .no-print {
+    display: none !important;
+  }
+}
