@@ -50,7 +50,7 @@ const DEFAULT_DEPT_IMAGES: Record<string, string> = {
 function mapSettings(row: Record<string, unknown>): SiteSettings {
   return {
     hospitalName: String(row.hospital_name ?? 'Bethrafah Medical Centre'),
-    tagline: String(row.tagline ?? 'A Home of Healing'),
+    tagline: String(row.tagline ?? 'Caring for your body and soul'),
     email: String(row.email ?? 'bethrafahmedicalcentre@gmail.com'),
     primaryPhone: String(row.primary_phone ?? '09030751073'),
     secondaryPhone: String(row.secondary_phone ?? '07068248465'),

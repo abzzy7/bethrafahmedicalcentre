@@ -1,6 +1,6 @@
 {
   "name": "Bethrafah Medical Centre",
-  "description": "A Home of Healing — Specialist healthcare website with online appointment booking, patient portal, and hospital administration dashboard.",
+  "description": "Caring for your body and soul — Specialist healthcare website with online appointment booking, patient portal, and hospital administration dashboard.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

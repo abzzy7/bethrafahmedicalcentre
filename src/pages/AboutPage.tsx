@@ -26,7 +26,7 @@ export function AboutPage({ settings, onNavigate }: AboutPageProps) {
             About {settings.hospitalName}
           </p>
           <h1 className="font-display text-3xl sm:text-5xl font-semibold leading-tight max-w-3xl">
-            {settings.tagline} — Committed to your body and soul
+            {settings.tagline}
           </h1>
           <p className="mt-4 text-base sm:text-lg text-white/85 max-w-2xl leading-relaxed">
             Delivering dignified, accessible, and patient-centred specialist healthcare to New Nyanya

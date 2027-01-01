@@ -23,7 +23,7 @@ export const DEFAULT_TIME_SLOTS = [
 export const INITIAL_STORE: HospitalStore = {
   settings: {
     hospitalName: 'Bethrafah Medical Centre',
-    tagline: 'A Home of Healing',
+    tagline: 'Caring for your body and soul',
     email: 'bethrafahmedicalcentre@gmail.com',
     primaryPhone: '09030751073',
     secondaryPhone: '07068248465',

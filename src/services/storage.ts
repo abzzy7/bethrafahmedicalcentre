@@ -29,8 +29,16 @@ export function loadStore(): HospitalStore {
         )
       : INITIAL_STORE.appointments;
 
+    const mergedSettings = {
+      ...INITIAL_STORE.settings,
+      ...(parsed.settings || {}),
+    };
+    if (mergedSettings.tagline === 'A Home of Healing') {
+      mergedSettings.tagline = INITIAL_STORE.settings.tagline;
+    }
+
     return {
-      settings: { ...INITIAL_STORE.settings, ...(parsed.settings || {}) },
+      settings: mergedSettings,
       departments: Array.isArray(parsed.departments) ? parsed.departments : INITIAL_STORE.departments,
       doctors: migratedDoctors,
       appointments: migratedAppointments,

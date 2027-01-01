@@ -9,7 +9,7 @@ create extension if not exists pgcrypto;
 create table if not exists public.site_settings (
   id integer primary key default 1 check (id = 1),
   hospital_name text not null default 'Bethrafah Medical Centre',
-  tagline text not null default 'A Home of Healing',
+  tagline text not null default 'Caring for your body and soul',
   email text not null default 'bethrafahmedicalcentre@gmail.com',
   primary_phone text not null default '09030751073',
   secondary_phone text not null default '07068248465',
