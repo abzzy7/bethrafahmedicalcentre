@@ -4,6 +4,7 @@ import {
   CalendarClock,
   ChevronDown,
   FileText,
+  Loader2,
   Lock,
   Search,
   X,
@@ -24,6 +25,12 @@ import {
   getStatusLabel,
   todayISO,
 } from '../utils/format';
+import {
+  lookupAppointmentsInSupabase,
+  patientRequestCancelInSupabase,
+  patientRequestRescheduleInSupabase,
+  patientUpdateContactInSupabase,
+} from '../services/supabase';
 import { SafeImage } from '../components/SafeImage';
 
 interface ResourcesPageProps {
@@ -33,6 +40,7 @@ interface ResourcesPageProps {
   appointments: Appointment[];
   faqs: FaqItem[];
   articles: HealthArticle[];
+  supabaseEnabled?: boolean;
   onRequestReschedule: (
     id: string,
     newDate: string,
@@ -51,6 +59,7 @@ export function ResourcesPage({
   appointments,
   faqs,
   articles,
+  supabaseEnabled = false,
   onRequestReschedule,
   onRequestCancel,
   onUpdateContact,
@@ -59,9 +68,17 @@ export function ResourcesPage({
   // Patient Portal Lookup State
   const [refInput, setRefInput] = useState('');
   const [contactInput, setContactInput] = useState('');
+  const [verifiedCredentials, setVerifiedCredentials] = useState<{
+    ref: string;
+    contact: string;
+  } | null>(null);
+  const [portalResults, setPortalResults] = useState<Appointment[]>([]);
+  const [lookupLoading, setLookupLoading] = useState(false);
+  const [portalActionLoading, setPortalActionLoading] = useState(false);
   const [lookupError, setLookupError] = useState('');
   const [matchedId, setMatchedId] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState('');
+  const [actionError, setActionError] = useState('');
 
   // Portal Sub-forms
   const [showReschedule, setShowReschedule] = useState(false);
@@ -81,26 +98,64 @@ export function ResourcesPage({
   const [openFaqId, setOpenFaqId] = useState<string | null>(faqs[0]?.id ?? null);
   const [selectedArticle, setSelectedArticle] = useState<HealthArticle | null>(null);
 
+  const sourceAppointments = supabaseEnabled ? portalResults : appointments;
+
   const matchedAppointment = matchedId
-    ? appointments.find((a) => a.id === matchedId) || null
+    ? sourceAppointments.find((a) => a.id === matchedId) || null
     : null;
 
   const historyAppointments = matchedAppointment
-    ? appointments.filter(
-        (a) =>
-          a.phone.replace(/\s+/g, '') === matchedAppointment.phone.replace(/\s+/g, '') ||
-          a.email.toLowerCase() === matchedAppointment.email.toLowerCase()
-      )
+    ? supabaseEnabled
+      ? portalResults
+      : appointments.filter(
+          (a) =>
+            a.phone.replace(/\s+/g, '') === matchedAppointment.phone.replace(/\s+/g, '') ||
+            a.email.toLowerCase() === matchedAppointment.email.toLowerCase()
+        )
     : [];
 
-  const handleLookup = (e: FormEvent) => {
+  const handleLookup = async (e: FormEvent) => {
     e.preventDefault();
     setActionSuccess('');
+    setActionError('');
     const refClean = refInput.trim().toUpperCase();
     const contactClean = contactInput.trim().toLowerCase().replace(/\s+/g, '');
 
     if (!refClean || !contactClean) {
       setLookupError('Enter both your reference number and registered phone number or email.');
+      return;
+    }
+
+    if (supabaseEnabled) {
+      setLookupLoading(true);
+      try {
+        const results = await lookupAppointmentsInSupabase(refClean, contactInput.trim());
+        const exactMatch = results.find((a) => a.referenceNumber.toUpperCase() === refClean) || results[0];
+        if (!exactMatch) {
+          setMatchedId(null);
+          setPortalResults([]);
+          setVerifiedCredentials(null);
+          setLookupError(
+            'No matching appointment found. Check your reference number and registered phone or email.'
+          );
+          return;
+        }
+        setLookupError('');
+        setPortalResults(results);
+        setVerifiedCredentials({ ref: refClean, contact: contactInput.trim() });
+        setMatchedId(exactMatch.id);
+        setEditPhone(exactMatch.phone);
+        setEditEmail(exactMatch.email);
+        setShowReschedule(false);
+        setShowCancel(false);
+        setShowEditContact(false);
+      } catch (err) {
+        setLookupError(
+          err instanceof Error ? err.message : 'Unable to look up your appointment right now.'
+        );
+      } finally {
+        setLookupLoading(false);
+      }
       return;
     }
 
@@ -128,28 +183,109 @@ export function ResourcesPage({
     setShowEditContact(false);
   };
 
-  const handleRescheduleSubmit = (e: FormEvent) => {
+  const refreshSupabaseLookup = async (ref: string, contact: string) => {
+    const refreshed = await lookupAppointmentsInSupabase(ref, contact);
+    setPortalResults(refreshed);
+    const exactMatch = refreshed.find((a) => a.referenceNumber.toUpperCase() === ref) || refreshed[0];
+    if (exactMatch) {
+      setMatchedId(exactMatch.id);
+      setEditPhone(exactMatch.phone);
+      setEditEmail(exactMatch.email);
+    }
+  };
+
+  const handleRescheduleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!matchedAppointment) return;
     if (resDate < todayISO()) return;
+    setActionError('');
+    if (supabaseEnabled) {
+      if (!verifiedCredentials) return;
+      setPortalActionLoading(true);
+      try {
+        await patientRequestRescheduleInSupabase(
+          matchedAppointment.referenceNumber,
+          verifiedCredentials.contact,
+          resDate,
+          resTime,
+          resReason.trim()
+        );
+        await refreshSupabaseLookup(verifiedCredentials.ref, verifiedCredentials.contact);
+        setShowReschedule(false);
+        setResReason('');
+        setActionSuccess('Reschedule request submitted. Reception will review and confirm.');
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : 'Could not submit reschedule request.');
+      } finally {
+        setPortalActionLoading(false);
+      }
+      return;
+    }
     onRequestReschedule(matchedAppointment.id, resDate, resTime, resReason.trim());
     setShowReschedule(false);
     setResReason('');
     setActionSuccess('Reschedule request submitted. Reception will review and confirm.');
   };
 
-  const handleCancelSubmit = (e: FormEvent) => {
+  const handleCancelSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!matchedAppointment) return;
+    setActionError('');
+    if (supabaseEnabled) {
+      if (!verifiedCredentials) return;
+      setPortalActionLoading(true);
+      try {
+        await patientRequestCancelInSupabase(
+          matchedAppointment.referenceNumber,
+          verifiedCredentials.contact,
+          cancelReason.trim()
+        );
+        await refreshSupabaseLookup(verifiedCredentials.ref, verifiedCredentials.contact);
+        setShowCancel(false);
+        setCancelReason('');
+        setActionSuccess('Cancellation request submitted to hospital reception.');
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : 'Could not submit cancellation request.');
+      } finally {
+        setPortalActionLoading(false);
+      }
+      return;
+    }
     onRequestCancel(matchedAppointment.id, cancelReason.trim());
     setShowCancel(false);
     setCancelReason('');
     setActionSuccess('Cancellation request submitted to hospital reception.');
   };
 
-  const handleContactUpdate = (e: FormEvent) => {
+  const handleContactUpdate = async (e: FormEvent) => {
     e.preventDefault();
     if (!matchedAppointment || !editPhone.trim() || !editEmail.trim()) return;
+    setActionError('');
+    if (supabaseEnabled) {
+      if (!verifiedCredentials) return;
+      setPortalActionLoading(true);
+      try {
+        const nextContact = verifiedCredentials.contact.includes('@')
+          ? editEmail.trim()
+          : editPhone.trim();
+        await patientUpdateContactInSupabase(
+          matchedAppointment.referenceNumber,
+          verifiedCredentials.contact,
+          editPhone.trim(),
+          editEmail.trim()
+        );
+        setVerifiedCredentials({ ref: verifiedCredentials.ref, contact: nextContact });
+        setContactInput(nextContact);
+        await refreshSupabaseLookup(verifiedCredentials.ref, nextContact);
+        setShowEditContact(false);
+        setActionSuccess('Your contact details for this booking have been updated.');
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : 'Could not update contact information.');
+      } finally {
+        setPortalActionLoading(false);
+      }
+      return;
+    }
     onUpdateContact(matchedAppointment.id, editPhone.trim(), editEmail.trim());
     setShowEditContact(false);
     setActionSuccess('Your contact details for this booking have been updated.');
@@ -252,22 +388,26 @@ export function ResourcesPage({
                   {lookupError && <p className="text-xs text-[#9F2D2D]">{lookupError}</p>}
                   <button
                     type="submit"
-                    className="w-full py-3 rounded-lg bg-[#073F35] text-white text-sm font-semibold hover:bg-[#075B59] transition-colors cursor-pointer"
+                    disabled={lookupLoading}
+                    className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-lg bg-[#073F35] text-white text-sm font-semibold hover:bg-[#075B59] disabled:opacity-60 transition-colors cursor-pointer"
                   >
-                    Find My Appointment
+                    {lookupLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+                    {lookupLoading ? 'Checking...' : 'Find My Appointment'}
                   </button>
-                  <p className="text-[11px] text-[#4B5D59] leading-relaxed">
-                    Demo lookup: <span className="font-mono">BMC-2026-1041</span> with{' '}
-                    <span className="font-mono">08030001122</span>.
-                  </p>
+                  {!supabaseEnabled && (
+                    <p className="text-[11px] text-[#4B5D59] leading-relaxed">
+                      Demo lookup: <span className="font-mono">BMC-2026-1041</span> with{' '}
+                      <span className="font-mono">08030001122</span>.
+                    </p>
+                  )}
                 </form>
 
                 <div className="flex items-start gap-2.5 text-xs text-[#4B5D59] leading-relaxed">
                   <Lock className="w-4 h-4 text-[#937721] shrink-0 mt-0.5" />
                   <p>
-                    For patient privacy, confidential medical records are never displayed online.
-                    This portal shows scheduling details only and runs locally in your browser until
-                    cloud authentication is configured.
+                    {supabaseEnabled
+                      ? 'For patient privacy, lookups verify your reference number alongside your registered phone or email through protected server functions.'
+                      : 'For patient privacy, confidential medical records are never displayed online. This portal runs locally in your browser until Supabase is configured.'}
                   </p>
                 </div>
               </div>
@@ -298,6 +438,11 @@ export function ResourcesPage({
                     {actionSuccess && (
                       <div className="p-4 rounded-xl bg-[#F0F8F5] border border-[#075B59]/25 text-sm text-[#073F35]">
                         {actionSuccess}
+                      </div>
+                    )}
+                    {actionError && (
+                      <div className="p-4 rounded-xl bg-[#FDF2F2] border border-[#9F2D2D]/25 text-sm text-[#9F2D2D]">
+                        {actionError}
                       </div>
                     )}
 
@@ -441,8 +586,10 @@ export function ResourcesPage({
                           />
                           <button
                             type="submit"
-                            className="px-5 py-2 rounded-lg bg-[#075B59] text-white text-xs font-semibold cursor-pointer"
+                            disabled={portalActionLoading}
+                            className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-[#075B59] text-white text-xs font-semibold disabled:opacity-60 cursor-pointer"
                           >
+                            {portalActionLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                             Submit Reschedule Request
                           </button>
                         </form>
@@ -466,8 +613,10 @@ export function ResourcesPage({
                           />
                           <button
                             type="submit"
-                            className="px-5 py-2 rounded-lg bg-[#9F2D2D] text-white text-xs font-semibold cursor-pointer"
+                            disabled={portalActionLoading}
+                            className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-[#9F2D2D] text-white text-xs font-semibold disabled:opacity-60 cursor-pointer"
                           >
+                            {portalActionLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                             Submit Cancellation Request
                           </button>
                         </form>
@@ -500,8 +649,10 @@ export function ResourcesPage({
                           </div>
                           <button
                             type="submit"
-                            className="px-5 py-2 rounded-lg bg-[#073F35] text-white text-xs font-semibold cursor-pointer"
+                            disabled={portalActionLoading}
+                            className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-[#073F35] text-white text-xs font-semibold disabled:opacity-60 cursor-pointer"
                           >
+                            {portalActionLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                             Save Contact Details
                           </button>
                         </form>
@@ -696,8 +847,9 @@ export function ResourcesPage({
                     cancel a confirmed visit.
                   </li>
                   <li>
-                    Current deployment uses local browser storage because cloud database setup was
-                    declined during initial configuration.
+                    {supabaseEnabled
+                      ? 'Online booking records are stored in a protected Supabase PostgreSQL database with row-level security.'
+                      : 'Current preview uses local browser storage until Supabase environment variables are configured.'}
                   </li>
                 </ul>
               </div>

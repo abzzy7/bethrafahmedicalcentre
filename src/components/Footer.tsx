@@ -7,18 +7,26 @@ interface FooterProps {
   settings: SiteSettings;
   departments: Department[];
   onNavigate: (route: PageRoute, tab?: ResourcesTab) => void;
-  onSubscribe: (email: string) => { ok: boolean; message: string };
+  onSubscribe: (email: string) => Promise<{ ok: boolean; message: string }> | { ok: boolean; message: string };
 }
 
 export function Footer({ settings, departments, onNavigate, onSubscribe }: FooterProps) {
   const [email, setEmail] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const res = onSubscribe(email.trim());
-    setFeedback(res);
-    if (res.ok) setEmail('');
+    setSubmitting(true);
+    try {
+      const res = await onSubscribe(email.trim());
+      setFeedback(res);
+      if (res.ok) setEmail('');
+    } catch {
+      setFeedback({ ok: false, message: 'Could not subscribe right now. Please try again.' });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -159,9 +167,10 @@ export function Footer({ settings, departments, onNavigate, onSubscribe }: Foote
                 />
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-lg bg-[#C4A84A] text-[#052E27] text-sm font-semibold hover:bg-[#d4b95e] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  disabled={submitting}
+                  className="px-4 py-2 rounded-lg bg-[#C4A84A] text-[#052E27] text-sm font-semibold hover:bg-[#d4b95e] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  Join
+                  {submitting ? '...' : 'Join'}
                 </button>
               </div>
               {feedback && (

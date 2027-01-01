@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  Loader2,
   Printer,
   ShieldCheck,
   X,
@@ -22,6 +23,7 @@ import {
 } from '../types';
 import { DEFAULT_TIME_SLOTS } from '../data/seedData';
 import { formatDateDisplay, todayISO } from '../utils/format';
+import { fetchBookedSlots } from '../services/supabase';
 
 interface BookAppointmentPageProps {
   settings: SiteSettings;
@@ -29,13 +31,14 @@ interface BookAppointmentPageProps {
   doctors: Doctor[];
   appointments: Appointment[];
   prefill?: BookingPrefill | null;
+  supabaseEnabled?: boolean;
   onClearPrefill: () => void;
   onCreateAppointment: (
     data: Omit<
       Appointment,
       'id' | 'referenceNumber' | 'status' | 'adminNotes' | 'createdAt' | 'updatedAt'
     >
-  ) => Appointment;
+  ) => Promise<Appointment> | Appointment;
   onNavigate: (route: PageRoute, tab?: ResourcesTab) => void;
 }
 
@@ -51,6 +54,7 @@ export function BookAppointmentPage({
   doctors,
   appointments,
   prefill,
+  supabaseEnabled = false,
   onClearPrefill,
   onCreateAppointment,
   onNavigate,
@@ -77,6 +81,10 @@ export function BookAppointmentPage({
   const [consentAccepted, setConsentAccepted] = useState(false);
 
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitError, setSubmitError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [remoteBookedSlots, setRemoteBookedSlots] = useState<string[]>([]);
+  const [slotsLoading, setSlotsLoading] = useState(false);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
   const [confirmedBooking, setConfirmedBooking] = useState<Appointment | null>(null);
   const [copiedRef, setCopiedRef] = useState(false);
@@ -88,6 +96,33 @@ export function BookAppointmentPage({
       onClearPrefill();
     }
   }, [prefill, onClearPrefill]);
+
+  // Keep department selection valid after Supabase catalog finishes loading
+  useEffect(() => {
+    if (!departmentId && activeDepartments[0]?.id) {
+      setDepartmentId(activeDepartments[0].id);
+    }
+  }, [activeDepartments, departmentId]);
+
+  // Load real-time booked slots from Supabase when configured
+  useEffect(() => {
+    if (!supabaseEnabled || !appointmentDate || !departmentId) {
+      setRemoteBookedSlots([]);
+      return;
+    }
+    let cancelled = false;
+    setSlotsLoading(true);
+    fetchBookedSlots(appointmentDate, departmentId, doctorId)
+      .then((slots) => {
+        if (!cancelled) setRemoteBookedSlots(slots);
+      })
+      .finally(() => {
+        if (!cancelled) setSlotsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [supabaseEnabled, appointmentDate, departmentId, doctorId]);
 
   const departmentDoctors = useMemo(
     () => activeDoctors.filter((d) => d.departmentId === departmentId),
@@ -104,10 +139,14 @@ export function BookAppointmentPage({
     return DEFAULT_TIME_SLOTS;
   }, [selectedDoctor]);
 
-  // Identify unavailable slots from active non-cancelled / non-rejected bookings
+  // Identify unavailable slots from Supabase RPC (live) or local bookings (preview mode)
   const unavailableSlots = useMemo(() => {
     if (!appointmentDate || !departmentId) return new Set<string>();
     const blocked = new Set<string>();
+    if (supabaseEnabled) {
+      remoteBookedSlots.forEach((slot) => blocked.add(slot));
+      return blocked;
+    }
     appointments.forEach((apt) => {
       if (apt.status === 'CANCELLED' || apt.status === 'REJECTED') return;
       if (apt.appointmentDate !== appointmentDate) return;
@@ -118,7 +157,7 @@ export function BookAppointmentPage({
       }
     });
     return blocked;
-  }, [appointments, appointmentDate, departmentId, doctorId]);
+  }, [supabaseEnabled, remoteBookedSlots, appointments, appointmentDate, departmentId, doctorId]);
 
   const minDate = todayISO();
 
@@ -158,30 +197,45 @@ export function BookAppointmentPage({
     return Object.keys(nextErrors).length === 0;
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    setSubmitError('');
     if (!validate()) return;
 
-    const created = onCreateAppointment({
-      patientName: patientName.trim(),
-      gender,
-      dateOfBirth,
-      phone: phone.trim(),
-      email: email.trim(),
-      departmentId,
-      departmentName: selectedDepartment?.name || 'General Consultation',
-      doctorId: selectedDoctor?.id || '',
-      doctorName: selectedDoctor?.name || 'First Available Specialist',
-      appointmentDate,
-      appointmentTime,
-      appointmentType,
-      healthConcern: healthConcern.trim(),
-      additionalInfo: additionalInfo.trim(),
-      consentAccepted,
-    });
+    setSubmitting(true);
+    try {
+      const created = await onCreateAppointment({
+        patientName: patientName.trim(),
+        gender,
+        dateOfBirth,
+        phone: phone.trim(),
+        email: email.trim(),
+        departmentId,
+        departmentName: selectedDepartment?.name || 'General Consultation',
+        doctorId: selectedDoctor?.id || '',
+        doctorName: selectedDoctor?.name || 'First Available Specialist',
+        appointmentDate,
+        appointmentTime,
+        appointmentType,
+        healthConcern: healthConcern.trim(),
+        additionalInfo: additionalInfo.trim(),
+        consentAccepted,
+      });
 
-    setConfirmedBooking(created);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+      setConfirmedBooking(created);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Could not submit your booking request. Please try again.';
+      setSubmitError(message);
+      if (supabaseEnabled && appointmentDate && departmentId) {
+        fetchBookedSlots(appointmentDate, departmentId, doctorId).then(setRemoteBookedSlots);
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleCopyRef = async () => {
@@ -284,9 +338,10 @@ export function BookAppointmentPage({
               <strong>Important notice:</strong> This appointment is not yet confirmed until approved
               by hospital staff. For urgent concerns, call{' '}
               <strong className="tabular-nums">{settings.primaryPhone}</strong> or{' '}
-              <strong className="tabular-nums">{settings.secondaryPhone}</strong>. (Note: records are
-              currently saved locally in this browser until a live cloud database and email service
-              are connected.)
+              <strong className="tabular-nums">{settings.secondaryPhone}</strong>.{' '}
+              {supabaseEnabled
+                ? 'Your booking request is securely saved in our appointment database.'
+                : '(Note: records are currently saved locally in this browser until Supabase environment variables are configured.)'}
             </div>
 
             <div className="flex flex-wrap items-center gap-3 pt-2 no-print">
@@ -563,7 +618,13 @@ export function BookAppointmentPage({
                     );
                   })}
                 </div>
-                {unavailableSlots.size > 0 && (
+                {slotsLoading && (
+                  <p className="mt-2 text-xs text-[#4B5D59] flex items-center gap-1.5">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#075B59]" />
+                    Checking live slot availability...
+                  </p>
+                )}
+                {!slotsLoading && unavailableSlots.size > 0 && (
                   <p className="mt-2 text-xs text-[#4B5D59]">
                     Crossed-out slots already have a pending or confirmed request on this date.
                   </p>
@@ -643,15 +704,26 @@ export function BookAppointmentPage({
               </div>
             </div>
 
+            {submitError && (
+              <div className="rounded-xl bg-[#FDF2F2] border border-[#9F2D2D]/25 px-4 py-3 text-xs sm:text-sm text-[#9F2D2D] flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{submitError}</span>
+              </div>
+            )}
+
             <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <p className="text-xs text-[#4B5D59]">
-                Note: Stored locally in your browser until cloud database setup is enabled.
+                {supabaseEnabled
+                  ? 'Requests are saved securely to our live appointment database.'
+                  : 'Note: Stored locally in your browser until Supabase is configured.'}
               </p>
               <button
                 type="submit"
-                className="px-8 py-3.5 rounded-lg bg-[#073F35] text-white text-sm font-semibold hover:bg-[#075B59] transition-colors whitespace-nowrap cursor-pointer"
+                disabled={submitting}
+                className="inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-lg bg-[#073F35] text-white text-sm font-semibold hover:bg-[#075B59] disabled:opacity-60 disabled:cursor-not-allowed transition-colors whitespace-nowrap cursor-pointer"
               >
-                Submit Appointment Request
+                {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                {submitting ? 'Submitting Request...' : 'Submit Appointment Request'}
               </button>
             </div>
           </form>
@@ -755,9 +827,9 @@ export function BookAppointmentPage({
               consultation.
             </p>
             <p className="text-xs text-[#4B5D59] bg-[#F0F8F5] p-3 rounded-lg">
-              Current deployment mode: Local browser storage is active because cloud database setup
-              was declined. Full hospital policy documentation can be reviewed with management prior
-              to public launch.
+              {supabaseEnabled
+                ? 'Current deployment mode: Secure Supabase PostgreSQL database with row-level security is active.'
+                : 'Current deployment mode: Local browser storage preview is active until Supabase environment variables are added.'}
             </p>
             <button
               type="button"

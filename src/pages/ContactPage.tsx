@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   Clock,
   ExternalLink,
+  Loader2,
   Mail,
   MapPin,
   MessageCircle,
@@ -12,18 +13,24 @@ import { ContactMessage, SiteSettings } from '../types';
 
 interface ContactPageProps {
   settings: SiteSettings;
+  supabaseEnabled?: boolean;
   onSubmitMessage: (
     msg: Omit<ContactMessage, 'id' | 'status' | 'createdAt'>
-  ) => void;
+  ) => Promise<void> | void;
 }
 
-export function ContactPage({ settings, onSubmitMessage }: ContactPageProps) {
+export function ContactPage({
+  settings,
+  supabaseEnabled = false,
+  onSubmitMessage,
+}: ContactPageProps) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
   const mapsQuery = encodeURIComponent(settings.address);
@@ -32,7 +39,7 @@ export function ContactPage({ settings, onSubmitMessage }: ContactPageProps) {
     'Chief House Close, Angwan Doka, New Nyanya, Nasarawa State, Nigeria'
   )}&t=&z=14&ie=UTF8&iwloc=&output=embed`;
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (name.trim().length < 2) {
       setError('Please enter your name.');
@@ -47,19 +54,30 @@ export function ContactPage({ settings, onSubmitMessage }: ContactPageProps) {
       return;
     }
     setError('');
-    onSubmitMessage({
-      name: name.trim(),
-      email: email.trim(),
-      phone: phone.trim(),
-      subject: subject.trim(),
-      message: message.trim(),
-    });
-    setSubmitted(true);
-    setName('');
-    setEmail('');
-    setPhone('');
-    setSubject('');
-    setMessage('');
+    setSubmitting(true);
+    try {
+      await onSubmitMessage({
+        name: name.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        subject: subject.trim(),
+        message: message.trim(),
+      });
+      setSubmitted(true);
+      setName('');
+      setEmail('');
+      setPhone('');
+      setSubject('');
+      setMessage('');
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Could not send your message right now. Please try again.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -177,7 +195,8 @@ export function ContactPage({ settings, onSubmitMessage }: ContactPageProps) {
                   </div>
                   <p className="text-sm text-[#4B5D59]">
                     Thank you for contacting {settings.hospitalName}. Your message has been saved
-                    for hospital reception (stored locally in this browser).
+                    for hospital reception
+                    {supabaseEnabled ? '.' : ' (stored locally in this browser).'}
                   </p>
                   <button
                     type="button"
@@ -260,9 +279,11 @@ export function ContactPage({ settings, onSubmitMessage }: ContactPageProps) {
                   {error && <p className="text-xs text-[#9F2D2D]">{error}</p>}
                   <button
                     type="submit"
-                    className="px-7 py-3 rounded-lg bg-[#073F35] text-white text-sm font-semibold hover:bg-[#075B59] transition-colors cursor-pointer"
+                    disabled={submitting}
+                    className="inline-flex items-center gap-2 px-7 py-3 rounded-lg bg-[#073F35] text-white text-sm font-semibold hover:bg-[#075B59] disabled:opacity-60 transition-colors cursor-pointer"
                   >
-                    Send Message
+                    {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                    {submitting ? 'Sending...' : 'Send Message'}
                   </button>
                 </form>
               )}

@@ -1,11 +1,13 @@
 import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   Building2,
   CalendarDays,
   Check,
   Download,
   FileEdit,
   LayoutDashboard,
+  Loader2,
   Lock,
   LogOut,
   Mail,
@@ -42,18 +44,23 @@ import { DoctorAvatar } from '../components/DoctorAvatar';
 
 interface AdminDashboardPageProps {
   store: HospitalStore;
-  onUpdateAppointment: (id: string, patch: Partial<Appointment>) => void;
-  onAddDoctor: (doc: Omit<Doctor, 'id'>) => void;
-  onUpdateDoctor: (id: string, patch: Partial<Doctor>) => void;
-  onDeleteDoctor: (id: string) => void;
-  onAddDepartment: (dept: Omit<Department, 'id'>) => void;
-  onUpdateDepartment: (id: string, patch: Partial<Department>) => void;
-  onUpdateMessageStatus: (id: string, status: ContactMessage['status']) => void;
-  onDeleteMessage: (id: string) => void;
-  onUpdateSettings: (patch: Partial<SiteSettings>) => void;
-  onAddAnnouncement: (ann: Omit<Announcement, 'id' | 'createdAt'>) => void;
-  onToggleAnnouncement: (id: string) => void;
-  onDeleteAnnouncement: (id: string) => void;
+  supabaseEnabled?: boolean;
+  staffSessionEmail?: string | null;
+  adminDataError?: string;
+  onSignInStaff?: (email: string, password: string) => Promise<void>;
+  onSignOutStaff?: () => Promise<void>;
+  onUpdateAppointment: (id: string, patch: Partial<Appointment>) => Promise<void> | void;
+  onAddDoctor: (doc: Omit<Doctor, 'id'>) => Promise<void> | void;
+  onUpdateDoctor: (id: string, patch: Partial<Doctor>) => Promise<void> | void;
+  onDeleteDoctor: (id: string) => Promise<void> | void;
+  onAddDepartment: (dept: Omit<Department, 'id'>) => Promise<void> | void;
+  onUpdateDepartment: (id: string, patch: Partial<Department>) => Promise<void> | void;
+  onUpdateMessageStatus: (id: string, status: ContactMessage['status']) => Promise<void> | void;
+  onDeleteMessage: (id: string) => Promise<void> | void;
+  onUpdateSettings: (patch: Partial<SiteSettings>) => Promise<void> | void;
+  onAddAnnouncement: (ann: Omit<Announcement, 'id' | 'createdAt'>) => Promise<void> | void;
+  onToggleAnnouncement: (id: string) => Promise<void> | void;
+  onDeleteAnnouncement: (id: string) => Promise<void> | void;
   onResetDemoData: () => void;
   onNavigate: (route: PageRoute) => void;
 }
@@ -65,6 +72,11 @@ const ALL_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 export function AdminDashboardPage({
   store,
+  supabaseEnabled = false,
+  staffSessionEmail = null,
+  adminDataError = '',
+  onSignInStaff,
+  onSignOutStaff,
   onUpdateAppointment,
   onAddDoctor,
   onUpdateDoctor,
@@ -80,10 +92,24 @@ export function AdminDashboardPage({
   onResetDemoData,
   onNavigate,
 }: AdminDashboardPageProps) {
-  const [authenticated, setAuthenticated] = useState(false);
+  const [localAuthenticated, setLocalAuthenticated] = useState(false);
+  const [emailInput, setEmailInput] = useState('');
   const [passcodeInput, setPasscodeInput] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
+  const [actionError, setActionError] = useState('');
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
+
+  const authenticated = supabaseEnabled ? Boolean(staffSessionEmail) : localAuthenticated;
+
+  const runAction = async (fn: () => Promise<void> | void, fallbackMsg: string) => {
+    setActionError('');
+    try {
+      await fn();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : fallbackMsg);
+    }
+  };
 
   // Appointments filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -175,14 +201,46 @@ export function AdminDashboardPage({
     });
   }, [store.appointments, searchQuery, statusFilter, deptFilter, docFilter, dateFilter]);
 
-  const handleLogin = (e: FormEvent) => {
+  const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
+    setAuthError('');
+    if (supabaseEnabled) {
+      if (!emailInput.trim() || !passcodeInput) {
+        setAuthError('Enter your staff email address and password.');
+        return;
+      }
+      if (!onSignInStaff) return;
+      setAuthLoading(true);
+      try {
+        await onSignInStaff(emailInput.trim(), passcodeInput);
+        setPasscodeInput('');
+      } catch (err) {
+        setAuthError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to sign in. Confirm your staff account exists in Supabase Auth.'
+        );
+      } finally {
+        setAuthLoading(false);
+      }
+      return;
+    }
+
     if (passcodeInput.trim() === ADMIN_PASSCODE_DEMO) {
-      setAuthenticated(true);
+      setLocalAuthenticated(true);
       setAuthError('');
       setPasscodeInput('');
     } else {
       setAuthError('Invalid demo staff passcode. Use bethrafah2026 to inspect the local dashboard.');
+    }
+  };
+
+  const handleSignOut = async () => {
+    setActionError('');
+    if (supabaseEnabled && onSignOutStaff) {
+      await onSignOutStaff();
+    } else {
+      setLocalAuthenticated(false);
     }
   };
 
@@ -193,14 +251,18 @@ export function AdminDashboardPage({
     setRescheduleTimeDraft(apt.requestedRescheduleTime || apt.appointmentTime);
   };
 
-  const handleSaveAptDetails = (statusOverride?: AppointmentStatus) => {
+  const handleSaveAptDetails = async (statusOverride?: AppointmentStatus) => {
     if (!editingApt) return;
-    onUpdateAppointment(editingApt.id, {
-      adminNotes: noteDraft.trim(),
-      appointmentDate: rescheduleDateDraft,
-      appointmentTime: rescheduleTimeDraft,
-      ...(statusOverride ? { status: statusOverride } : {}),
-    });
+    await runAction(
+      () =>
+        onUpdateAppointment(editingApt.id, {
+          adminNotes: noteDraft.trim(),
+          appointmentDate: rescheduleDateDraft,
+          appointmentTime: rescheduleTimeDraft,
+          ...(statusOverride ? { status: statusOverride } : {}),
+        }),
+      'Could not update appointment.'
+    );
     setEditingApt(null);
   };
 
@@ -276,7 +338,7 @@ export function AdminDashboardPage({
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 1_200_000) {
-      setDocPhotoError('Image must be under 1.2 MB for local browser storage.');
+      setDocPhotoError('Image must be under 1.2 MB.');
       return;
     }
     setDocPhotoError('');
@@ -287,7 +349,7 @@ export function AdminDashboardPage({
     reader.readAsDataURL(file);
   };
 
-  const handleSaveDoctor = (e: FormEvent) => {
+  const handleSaveDoctor = async (e: FormEvent) => {
     e.preventDefault();
     const dept = store.departments.find((d) => d.id === docDeptId);
     const payload: Omit<Doctor, 'id'> = {
@@ -303,11 +365,10 @@ export function AdminDashboardPage({
       active: true,
       isPlaceholder: false,
     };
-    if (editingDocId) {
-      onUpdateDoctor(editingDocId, payload);
-    } else {
-      onAddDoctor(payload);
-    }
+    await runAction(
+      () => (editingDocId ? onUpdateDoctor(editingDocId, payload) : onAddDoctor(payload)),
+      'Could not save doctor profile.'
+    );
     setShowDocModal(false);
   };
 
@@ -332,49 +393,61 @@ export function AdminDashboardPage({
     setShowDeptModal(true);
   };
 
-  const handleSaveDept = (e: FormEvent) => {
+  const handleSaveDept = async (e: FormEvent) => {
     e.preventDefault();
-    if (editingDeptId) {
-      onUpdateDepartment(editingDeptId, {
-        name: deptName.trim(),
-        shortDescription: deptShort.trim(),
-        fullDescription: deptFull.trim() || deptShort.trim(),
-        whatToExpect: deptExpect.trim(),
-        defaultDurationMinutes: Number(deptDuration) || 30,
-      });
-    } else {
-      onAddDepartment({
-        name: deptName.trim(),
-        shortDescription: deptShort.trim(),
-        fullDescription: deptFull.trim() || deptShort.trim(),
-        whatToExpect: deptExpect.trim(),
-        benefits: ['Professional specialist consultation', 'Patient-centred follow-up guidance'],
-        icon: 'Stethoscope',
-        active: true,
-        defaultDurationMinutes: Number(deptDuration) || 30,
-      });
-    }
+    await runAction(
+      () =>
+        editingDeptId
+          ? onUpdateDepartment(editingDeptId, {
+              name: deptName.trim(),
+              shortDescription: deptShort.trim(),
+              fullDescription: deptFull.trim() || deptShort.trim(),
+              whatToExpect: deptExpect.trim(),
+              defaultDurationMinutes: Number(deptDuration) || 30,
+            })
+          : onAddDepartment({
+              name: deptName.trim(),
+              shortDescription: deptShort.trim(),
+              fullDescription: deptFull.trim() || deptShort.trim(),
+              whatToExpect: deptExpect.trim(),
+              benefits: ['Professional specialist consultation', 'Patient-centred follow-up guidance'],
+              icon: 'Stethoscope',
+              active: true,
+              defaultDurationMinutes: Number(deptDuration) || 30,
+            }),
+      'Could not save department.'
+    );
     setShowDeptModal(false);
   };
 
-  const handleSaveSettings = (e: FormEvent) => {
+  const handleSaveSettings = async (e: FormEvent) => {
     e.preventDefault();
-    onUpdateSettings(settingsDraft);
-    setSettingsSaved(true);
-    setTimeout(() => setSettingsSaved(false), 2500);
+    setActionError('');
+    try {
+      await onUpdateSettings(settingsDraft);
+      setSettingsSaved(true);
+      setTimeout(() => setSettingsSaved(false), 2500);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not save site details.');
+    }
   };
 
-  const handleCreateAnnouncement = (e: FormEvent) => {
+  const handleCreateAnnouncement = async (e: FormEvent) => {
     e.preventDefault();
     if (!annTitle.trim() || !annMessage.trim()) return;
-    onAddAnnouncement({
-      title: annTitle.trim(),
-      message: annMessage.trim(),
-      category: annCategory,
-      active: true,
-    });
-    setAnnTitle('');
-    setAnnMessage('');
+    await runAction(
+      async () => {
+        await onAddAnnouncement({
+          title: annTitle.trim(),
+          message: annMessage.trim(),
+          category: annCategory,
+          active: true,
+        });
+        setAnnTitle('');
+        setAnnMessage('');
+      },
+      'Could not publish announcement.'
+    );
   };
 
   if (!authenticated) {
@@ -392,31 +465,62 @@ export function AdminDashboardPage({
               Manage appointment requests, doctors, departments, messages, and website content.
             </p>
           </div>
-          <div className="rounded-xl bg-[#F7F3E4] p-4 text-xs text-[#5E4A0F] leading-relaxed">
-            <strong>Local preview mode:</strong> Cloud authentication (Firebase) was declined during
-            setup, so staff access and data storage currently run locally in this browser. Demo
-            passcode: <span className="font-mono font-semibold">{ADMIN_PASSCODE_DEMO}</span>
-          </div>
+          {supabaseEnabled ? (
+            <div className="rounded-xl bg-[#F0F8F5] border border-[#075B59]/20 p-4 text-xs text-[#073F35] leading-relaxed">
+              <strong>Supabase Auth connected:</strong> Sign in with a staff email and password
+              created in your Supabase Dashboard under <strong>Authentication → Users</strong>.
+            </div>
+          ) : (
+            <div className="rounded-xl bg-[#F7F3E4] p-4 text-xs text-[#5E4A0F] leading-relaxed space-y-2">
+              <p>
+                <strong>Local preview mode:</strong> Add <span className="font-mono">VITE_SUPABASE_URL</span>{' '}
+                and <span className="font-mono">VITE_SUPABASE_ANON_KEY</span> in Vercel (after
+                running <span className="font-mono">supabase/schema.sql</span>) to enable live
+                PostgreSQL sync and staff accounts.
+              </p>
+              <p>
+                Demo passcode: <span className="font-mono font-semibold">{ADMIN_PASSCODE_DEMO}</span>
+              </p>
+            </div>
+          )}
           <form onSubmit={handleLogin} className="space-y-4">
+            {supabaseEnabled && (
+              <div>
+                <label htmlFor="admin-email" className="block text-xs font-semibold text-[#073F35] mb-1.5">
+                  Staff Email
+                </label>
+                <input
+                  id="admin-email"
+                  type="email"
+                  required
+                  value={emailInput}
+                  onChange={(e) => setEmailInput(e.target.value)}
+                  placeholder="staff@bethrafahmedical.com"
+                  className="w-full px-4 py-2.5 rounded-lg border border-[#073F35]/20 text-sm focus:outline-none focus:border-[#075B59]"
+                />
+              </div>
+            )}
             <div>
               <label htmlFor="admin-pass" className="block text-xs font-semibold text-[#073F35] mb-1.5">
-                Staff Passcode
+                {supabaseEnabled ? 'Password' : 'Staff Passcode'}
               </label>
               <input
                 id="admin-pass"
                 type="password"
                 value={passcodeInput}
                 onChange={(e) => setPasscodeInput(e.target.value)}
-                placeholder="Enter passcode"
+                placeholder={supabaseEnabled ? 'Enter password' : 'Enter passcode'}
                 className="w-full px-4 py-2.5 rounded-lg border border-[#073F35]/20 text-sm focus:outline-none focus:border-[#075B59]"
               />
               {authError && <p className="mt-1.5 text-xs text-[#9F2D2D]">{authError}</p>}
             </div>
             <button
               type="submit"
-              className="w-full py-3 rounded-lg bg-[#073F35] text-white text-sm font-semibold hover:bg-[#075B59] transition-colors cursor-pointer"
+              disabled={authLoading}
+              className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-lg bg-[#073F35] text-white text-sm font-semibold hover:bg-[#075B59] disabled:opacity-60 transition-colors cursor-pointer"
             >
-              Sign In to Dashboard
+              {authLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+              {authLoading ? 'Signing In...' : 'Sign In to Dashboard'}
             </button>
           </form>
           <button
@@ -443,29 +547,54 @@ export function AdminDashboardPage({
   return (
     <div className="bg-[#F0F8F5]/60 min-h-[85vh]">
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
-        {/* Local Mode Notice */}
-        <div className="mb-6 rounded-xl bg-[#F7F3E4] border border-[#C4A84A]/50 px-4 py-3 text-xs text-[#5E4A0F] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        {/* Connection Mode Notice */}
+        <div
+          className={`mb-6 rounded-xl px-4 py-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+            supabaseEnabled
+              ? 'bg-[#F0F8F5] border border-[#075B59]/25 text-[#073F35]'
+              : 'bg-[#F7F3E4] border border-[#C4A84A]/50 text-[#5E4A0F]'
+          }`}
+        >
           <span>
-            <strong>Local Browser Storage Active:</strong> Changes made here save in your browser
-            only. Connect Firebase Firestore & Auth later for multi-device staff sync and email
-            notifications.
+            {supabaseEnabled ? (
+              <>
+                <strong>Supabase Live Sync Active:</strong> Signed in as{' '}
+                <span className="font-mono">{staffSessionEmail}</span>.
+              </>
+            ) : (
+              <>
+                <strong>Local Browser Storage Active:</strong> Changes save in this browser only.
+                Configure <span className="font-mono">VITE_SUPABASE_URL</span> and{' '}
+                <span className="font-mono">VITE_SUPABASE_ANON_KEY</span> in Vercel for live
+                multi-device staff sync.
+              </>
+            )}
           </span>
           <button
             type="button"
-            onClick={() => setAuthenticated(false)}
+            onClick={handleSignOut}
             className="inline-flex items-center gap-1.5 font-semibold text-[#073F35] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
-            Lock Dashboard
+            {supabaseEnabled ? 'Sign Out' : 'Lock Dashboard'}
           </button>
         </div>
+
+        {(adminDataError || actionError) && (
+          <div className="mb-6 rounded-xl bg-[#FDF2F2] border border-[#9F2D2D]/25 px-4 py-3 text-xs text-[#9F2D2D] flex items-start gap-2.5">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{actionError || adminDataError}</span>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Sidebar */}
           <aside className="lg:col-span-3 xl:col-span-2 bg-white rounded-xl border border-[#073F35]/10 p-3 lg:sticky lg:top-[88px]">
             <div className="px-3 py-2 border-b border-[#073F35]/10 mb-2">
               <p className="font-display text-base font-semibold text-[#073F35]">Hospital Admin</p>
-              <p className="text-[11px] text-[#4B5D59]">Local Preview</p>
+              <p className="text-[11px] text-[#4B5D59]">
+                {supabaseEnabled ? 'Supabase Live' : 'Local Preview'}
+              </p>
             </div>
             <nav className="flex lg:flex-col gap-1 overflow-x-auto pb-1 lg:pb-0">
               {navItems.map(({ id, label, icon: Icon, count }) => {
@@ -588,18 +717,25 @@ export function AdminDashboardPage({
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    onUpdateAppointment(apt.id, {
-                                      status:
-                                        apt.status === 'CANCEL_REQUESTED' ? 'CANCELLED' : 'CONFIRMED',
-                                      ...(apt.status === 'RESCHEDULE_REQUESTED' &&
-                                      apt.requestedRescheduleDate
-                                        ? {
-                                            appointmentDate: apt.requestedRescheduleDate,
-                                            appointmentTime:
-                                              apt.requestedRescheduleTime || apt.appointmentTime,
-                                          }
-                                        : {}),
-                                    })
+                                    void runAction(
+                                      () =>
+                                        onUpdateAppointment(apt.id, {
+                                          status:
+                                            apt.status === 'CANCEL_REQUESTED'
+                                              ? 'CANCELLED'
+                                              : 'CONFIRMED',
+                                          ...(apt.status === 'RESCHEDULE_REQUESTED' &&
+                                          apt.requestedRescheduleDate
+                                            ? {
+                                                appointmentDate: apt.requestedRescheduleDate,
+                                                appointmentTime:
+                                                  apt.requestedRescheduleTime ||
+                                                  apt.appointmentTime,
+                                              }
+                                            : {}),
+                                        }),
+                                      'Could not approve appointment.'
+                                    )
                                   }
                                   className="px-3 py-1.5 rounded-lg bg-[#073F35] text-white text-xs font-semibold hover:bg-[#075B59] cursor-pointer"
                                 >
@@ -803,7 +939,10 @@ export function AdminDashboardPage({
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    onUpdateAppointment(apt.id, { status: 'CONFIRMED' })
+                                    void runAction(
+                                      () => onUpdateAppointment(apt.id, { status: 'CONFIRMED' }),
+                                      'Could not confirm appointment.'
+                                    )
                                   }
                                   className="px-2.5 py-1.5 rounded bg-[#073F35] text-white font-semibold hover:bg-[#075B59] cursor-pointer"
                                 >
@@ -872,7 +1011,12 @@ export function AdminDashboardPage({
                       <div className="px-4 py-3 border-t border-[#073F35]/10 flex items-center justify-between gap-2 text-xs">
                         <button
                           type="button"
-                          onClick={() => onUpdateDoctor(doc.id, { active: !doc.active })}
+                          onClick={() =>
+                            void runAction(
+                              () => onUpdateDoctor(doc.id, { active: !doc.active }),
+                              'Could not update doctor status.'
+                            )
+                          }
                           className={`font-semibold cursor-pointer ${
                             doc.active ? 'text-[#075B59]' : 'text-[#9F2D2D]'
                           }`}
@@ -889,7 +1033,12 @@ export function AdminDashboardPage({
                           </button>
                           <button
                             type="button"
-                            onClick={() => onDeleteDoctor(doc.id)}
+                            onClick={() =>
+                              void runAction(
+                                () => onDeleteDoctor(doc.id),
+                                'Could not remove doctor profile.'
+                              )
+                            }
                             className="text-[#9F2D2D] hover:underline cursor-pointer"
                             aria-label={`Remove ${doc.name}`}
                           >
@@ -944,7 +1093,12 @@ export function AdminDashboardPage({
                       <div className="flex items-center gap-3 shrink-0">
                         <button
                           type="button"
-                          onClick={() => onUpdateDepartment(dept.id, { active: !dept.active })}
+                          onClick={() =>
+                            void runAction(
+                              () => onUpdateDepartment(dept.id, { active: !dept.active }),
+                              'Could not update department status.'
+                            )
+                          }
                           className="px-3 py-1.5 rounded-lg border border-[#073F35]/20 text-xs font-semibold text-[#073F35] hover:bg-[#F0F8F5] cursor-pointer"
                         >
                           {dept.active ? 'Deactivate' : 'Activate'}
@@ -996,7 +1150,12 @@ export function AdminDashboardPage({
                           <div className="flex items-center gap-2 text-xs">
                             <a
                               href={`mailto:${msg.email}?subject=${encodeURIComponent(`Re: ${msg.subject}`)}`}
-                              onClick={() => onUpdateMessageStatus(msg.id, 'REPLIED')}
+                              onClick={() =>
+                                void runAction(
+                                  () => onUpdateMessageStatus(msg.id, 'REPLIED'),
+                                  'Could not update message status.'
+                                )
+                              }
                               className="px-3 py-1.5 rounded-lg bg-[#073F35] text-white font-semibold hover:bg-[#075B59]"
                             >
                               Reply Email
@@ -1004,7 +1163,12 @@ export function AdminDashboardPage({
                             {msg.status === 'NEW' && (
                               <button
                                 type="button"
-                                onClick={() => onUpdateMessageStatus(msg.id, 'READ')}
+                                onClick={() =>
+                                  void runAction(
+                                    () => onUpdateMessageStatus(msg.id, 'READ'),
+                                    'Could not update message status.'
+                                  )
+                                }
                                 className="px-3 py-1.5 rounded-lg border border-[#073F35]/20 text-[#073F35] font-semibold cursor-pointer"
                               >
                                 Mark Read
@@ -1012,7 +1176,12 @@ export function AdminDashboardPage({
                             )}
                             <button
                               type="button"
-                              onClick={() => onDeleteMessage(msg.id)}
+                              onClick={() =>
+                                void runAction(
+                                  () => onDeleteMessage(msg.id),
+                                  'Could not delete message.'
+                                )
+                              }
                               className="p-1.5 rounded-lg text-[#9F2D2D] hover:bg-red-50 cursor-pointer"
                               aria-label="Delete message"
                             >
@@ -1179,16 +1348,18 @@ export function AdminDashboardPage({
                     >
                       Save Site Details
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onResetDemoData();
-                      }}
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[#9F2D2D] hover:underline cursor-pointer"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      Reset Local Demo Data
-                    </button>
+                    {!supabaseEnabled && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onResetDemoData();
+                        }}
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#9F2D2D] hover:underline cursor-pointer"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        Reset Local Demo Data
+                      </button>
+                    )}
                   </div>
                 </form>
 
@@ -1246,14 +1417,24 @@ export function AdminDashboardPage({
                           <div className="flex items-center gap-2 shrink-0 text-xs">
                             <button
                               type="button"
-                              onClick={() => onToggleAnnouncement(ann.id)}
+                              onClick={() =>
+                                void runAction(
+                                  () => onToggleAnnouncement(ann.id),
+                                  'Could not update announcement.'
+                                )
+                              }
                               className="font-semibold text-[#075B59] cursor-pointer"
                             >
                               {ann.active ? 'Hide' : 'Show'}
                             </button>
                             <button
                               type="button"
-                              onClick={() => onDeleteAnnouncement(ann.id)}
+                              onClick={() =>
+                                void runAction(
+                                  () => onDeleteAnnouncement(ann.id),
+                                  'Could not delete announcement.'
+                                )
+                              }
                               className="text-[#9F2D2D] cursor-pointer"
                               aria-label="Delete announcement"
                             >

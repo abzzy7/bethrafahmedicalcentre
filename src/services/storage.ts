@@ -11,11 +11,29 @@ export function loadStore(): HospitalStore {
       return INITIAL_STORE;
     }
     const parsed = JSON.parse(raw) as Partial<HospitalStore>;
+    const updatedDoc1 = INITIAL_STORE.doctors.find((d) => d.id === 'doc-1');
+
+    const migratedDoctors = Array.isArray(parsed.doctors)
+      ? parsed.doctors.map((doc) =>
+          doc.id === 'doc-1' && doc.name === 'Dr. Emmanuel Okafor' && updatedDoc1
+            ? updatedDoc1
+            : doc
+        )
+      : INITIAL_STORE.doctors;
+
+    const migratedAppointments = Array.isArray(parsed.appointments)
+      ? parsed.appointments.map((apt) =>
+          apt.doctorId === 'doc-1' && apt.doctorName === 'Dr. Emmanuel Okafor'
+            ? { ...apt, doctorName: 'Dr. Kennedy Ameh Benedict' }
+            : apt
+        )
+      : INITIAL_STORE.appointments;
+
     return {
       settings: { ...INITIAL_STORE.settings, ...(parsed.settings || {}) },
       departments: Array.isArray(parsed.departments) ? parsed.departments : INITIAL_STORE.departments,
-      doctors: Array.isArray(parsed.doctors) ? parsed.doctors : INITIAL_STORE.doctors,
-      appointments: Array.isArray(parsed.appointments) ? parsed.appointments : INITIAL_STORE.appointments,
+      doctors: migratedDoctors,
+      appointments: migratedAppointments,
       messages: Array.isArray(parsed.messages) ? parsed.messages : INITIAL_STORE.messages,
       announcements: Array.isArray(parsed.announcements) ? parsed.announcements : INITIAL_STORE.announcements,
       faqs: Array.isArray(parsed.faqs) ? parsed.faqs : INITIAL_STORE.faqs,
