@@ -32,6 +32,7 @@ import {
   patientUpdateContactInSupabase,
 } from '../services/supabase';
 import { SafeImage } from '../components/SafeImage';
+import { SlidingTabs } from '../components/SlidingTabs';
 
 interface ResourcesPageProps {
   activeTab: ResourcesTab;
@@ -319,23 +320,19 @@ export function ResourcesPage({
         </div>
       </section>
 
-      {/* Tabs Bar */}
+      {/* Tabs Bar with Sliding Indicator */}
       <div className="border-b border-[#073F35]/10 bg-[#F0F8F5]/60">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 flex items-center gap-2 overflow-x-auto py-3">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => onChangeTab(tab.id)}
-              className={`px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                activeTab === tab.id
-                  ? 'bg-[#073F35] text-white'
-                  : 'text-[#073F35] hover:bg-[#e2f1eb]'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 overflow-x-auto py-3">
+          <SlidingTabs
+            options={tabs}
+            value={activeTab}
+            onChange={onChangeTab}
+            ariaLabel="Patient resources sections"
+            containerClassName="inline-flex items-center gap-1.5 min-w-max"
+            buttonClassName="px-4 py-2 rounded-lg text-sm font-medium"
+            inactiveClassName="text-[#073F35] hover:bg-[#e2f1eb]/70"
+            indicatorClassName="bg-[#073F35] shadow-sm"
+          />
         </div>
       </div>
 
@@ -413,7 +410,34 @@ export function ResourcesPage({
               </div>
 
               <div className="lg:col-span-7">
-                {!matchedAppointment ? (
+                {lookupLoading ? (
+                  <div
+                    className="bg-white rounded-2xl border border-[#073F35]/12 p-6 sm:p-8 space-y-6"
+                    aria-busy="true"
+                    aria-label="Looking up appointment details"
+                  >
+                    <div className="flex items-start justify-between gap-4 pb-5 border-b border-[#073F35]/10">
+                      <div className="space-y-2.5 flex-1">
+                        <div className="h-3.5 w-32 rounded bmc-shimmer" />
+                        <div className="h-7 w-56 rounded bmc-shimmer" />
+                        <div className="h-4 w-44 rounded bmc-shimmer" />
+                      </div>
+                      <div className="h-6 w-28 rounded-full bmc-shimmer" />
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      {[1, 2, 3, 4].map((item) => (
+                        <div key={item} className="space-y-2">
+                          <div className="h-3 w-20 rounded bmc-shimmer" />
+                          <div className="h-4 w-40 rounded bmc-shimmer" />
+                        </div>
+                      ))}
+                    </div>
+                    <div className="flex gap-2.5 pt-2">
+                      <div className="h-9 w-36 rounded-lg bmc-shimmer" />
+                      <div className="h-9 w-32 rounded-lg bmc-shimmer" />
+                    </div>
+                  </div>
+                ) : !matchedAppointment ? (
                   <div className="rounded-2xl border border-dashed border-[#073F35]/25 p-10 sm:p-14 text-center space-y-4">
                     <CalendarClock className="w-10 h-10 text-[#C4A84A] mx-auto" strokeWidth={1.5} />
                     <h3 className="font-display text-2xl font-semibold text-[#073F35]">
@@ -861,11 +885,15 @@ export function ResourcesPage({
       {/* Article Reader Modal */}
       {selectedArticle && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4 animate-backdrop-enter"
           role="dialog"
           aria-modal="true"
+          onClick={() => setSelectedArticle(null)}
         >
-          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 sm:p-8 shadow-xl max-h-[85vh] overflow-y-auto space-y-5">
+          <div
+            className="bg-white rounded-2xl max-w-2xl w-full p-6 sm:p-8 shadow-xl max-h-[85vh] overflow-y-auto space-y-5 animate-modal-enter"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-xs font-medium text-[#937721]">

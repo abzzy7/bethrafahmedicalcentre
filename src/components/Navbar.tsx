@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import { HOSPITAL_ASSETS } from '../constants/assets';
 import { PageRoute, ResourcesTab } from '../types';
@@ -20,6 +20,30 @@ const NAV_ITEMS: { label: string; route: PageRoute }[] = [
 
 export function Navbar({ currentRoute, hospitalName, onNavigate }: NavbarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [scrollProgress, setScrollProgress] = useState(0);
+
+  useEffect(() => {
+    let rafId = 0;
+    const updateScroll = () => {
+      rafId = 0;
+      const y = window.scrollY;
+      setScrolled(y > 12);
+      const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+      setScrollProgress(maxScroll > 0 ? Math.min(1, Math.max(0, y / maxScroll)) : 0);
+    };
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(updateScroll);
+    };
+    updateScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [currentRoute]);
 
   const handleNav = (route: PageRoute) => {
     setMobileOpen(false);
@@ -27,7 +51,11 @@ export function Navbar({ currentRoute, hospitalName, onNavigate }: NavbarProps) 
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b-2 border-[#C4A84A] no-print">
+    <header
+      className={`sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#C4A84A]/45 transition-shadow duration-300 no-print ${
+        scrolled ? 'shadow-[0_6px_24px_-12px_rgba(7,63,53,0.18)]' : ''
+      }`}
+    >
       <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 h-[72px] flex items-center justify-between gap-6">
         {/* Brand Zone */}
         <button
@@ -135,6 +163,17 @@ export function Navbar({ currentRoute, hospitalName, onNavigate }: NavbarProps) 
           </nav>
         </div>
       )}
+
+      {/* Subtle gold scroll-progress hairline */}
+      <div
+        aria-hidden="true"
+        className="h-[2px] w-full bg-transparent overflow-hidden pointer-events-none"
+      >
+        <div
+          className="h-full w-full bg-[#C4A84A] bmc-scroll-progress"
+          style={{ transform: `scaleX(${scrollProgress})` }}
+        />
+      </div>
     </header>
   );
 }

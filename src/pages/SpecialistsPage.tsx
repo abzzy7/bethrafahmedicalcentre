@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Calendar, Clock, GraduationCap, X } from 'lucide-react';
 import { BookingPrefill, Department, Doctor } from '../types';
 import { DoctorAvatar } from '../components/DoctorAvatar';
+import { SlidingTabs } from '../components/SlidingTabs';
 
 interface SpecialistsPageProps {
   doctors: Doctor[];
@@ -46,33 +47,21 @@ export function SpecialistsPage({
 
       <section className="py-12 lg:py-16">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Interactive Department Filter Tabs */}
-          <div className="flex flex-wrap items-center gap-2 mb-10 pb-6 border-b border-[#073F35]/10">
-            <button
-              type="button"
-              onClick={() => setSelectedDept('all')}
-              className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                selectedDept === 'all'
-                  ? 'bg-[#073F35] text-white'
-                  : 'bg-[#F0F8F5] text-[#073F35] hover:bg-[#e1f0ea]'
-              }`}
-            >
-              All Specialists
-            </button>
-            {deptOptions.map((dept) => (
-              <button
-                key={dept.id}
-                type="button"
-                onClick={() => setSelectedDept(dept.id)}
-                className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                  selectedDept === dept.id
-                    ? 'bg-[#073F35] text-white'
-                    : 'bg-[#F0F8F5] text-[#073F35] hover:bg-[#e1f0ea]'
-                }`}
-              >
-                {dept.name}
-              </button>
-            ))}
+          {/* Interactive Department Filter Tabs with Sliding Indicator */}
+          <div className="mb-10 pb-6 border-b border-[#073F35]/10">
+            <SlidingTabs
+              options={[
+                { id: 'all', label: 'All Specialists' },
+                ...deptOptions.map((dept) => ({ id: dept.id, label: dept.name })),
+              ]}
+              value={selectedDept}
+              onChange={setSelectedDept}
+              ariaLabel="Filter specialists by department"
+              containerClassName="flex flex-wrap items-center gap-2"
+              buttonClassName="px-4 py-2 rounded-lg text-xs sm:text-sm font-medium"
+              inactiveClassName="bg-[#F0F8F5]/80 text-[#073F35] hover:bg-[#e1f0ea]"
+              indicatorClassName="bg-[#073F35] shadow-sm"
+            />
           </div>
 
           {filteredDoctors.length === 0 ? (
@@ -160,14 +149,14 @@ export function SpecialistsPage({
       {/* Full Doctor Biography Modal */}
       {selectedDoctor && (
         <div
-          className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-4 animate-backdrop-enter"
           role="dialog"
           aria-modal="true"
           aria-labelledby="doctor-bio-modal-title"
           onClick={() => setSelectedDoctor(null)}
         >
           <div
-            className="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto shadow-2xl"
+            className="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto shadow-2xl animate-modal-enter"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="bg-[#073F35] text-white p-6 sm:p-8 flex flex-col sm:flex-row gap-6 items-start">

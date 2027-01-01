@@ -52,11 +52,11 @@ export function FloatingActions({ settings }: FloatingActionsProps) {
         <button
           type="button"
           onClick={() => setShowEmergency((prev) => !prev)}
-          className="inline-flex items-center justify-center w-10 h-10 rounded-lg bg-[#B92D2D] text-white shadow-md hover:bg-[#992222] transition-transform hover:-translate-y-0.5 cursor-pointer"
+          className="relative inline-flex items-center justify-center w-10 h-10 rounded-lg bg-[#B92D2D] text-[#B92D2D] shadow-md hover:bg-[#992222] hover:text-[#992222] transition-transform hover:-translate-y-0.5 cursor-pointer bmc-urgent-ring"
           aria-label="Emergency contact numbers"
           title="Emergency contact"
         >
-          <PhoneCall className="w-4 h-4" />
+          <PhoneCall className="w-4 h-4 text-white relative z-10" />
         </button>
 
         <a
@@ -65,11 +65,11 @@ export function FloatingActions({ settings }: FloatingActionsProps) {
           )}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-2 px-3.5 h-10 rounded-lg bg-[#0D7563] text-white text-xs font-semibold shadow-md hover:bg-[#075B59] transition-transform hover:-translate-y-0.5 whitespace-nowrap"
+          className="relative inline-flex items-center gap-2 px-3.5 h-10 rounded-lg bg-[#0D7563] text-white text-xs font-semibold shadow-md hover:bg-[#075B59] transition-transform hover:-translate-y-0.5 whitespace-nowrap bmc-wa-ring"
           aria-label="Chat on WhatsApp"
         >
-          <MessageCircle className="w-4 h-4" />
-          <span>Chat on WhatsApp</span>
+          <MessageCircle className="w-4 h-4 relative z-10" />
+          <span className="relative z-10">Chat on WhatsApp</span>
         </a>
 
         <button

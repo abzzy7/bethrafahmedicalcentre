@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -129,6 +129,28 @@ export function HomePage({
   const [activeGalleryIdx, setActiveGalleryIdx] = useState(0);
 
   const { ref: journeyRef, inView: journeyInView } = useInViewOnce<HTMLDivElement>(0.2);
+
+  // Subtle hero micro-parallax (opposite-direction float on surrounding specialty tiles)
+  const [heroScrollY, setHeroScrollY] = useState(0);
+  useEffect(() => {
+    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if (mq?.matches) return;
+    let rafId = 0;
+    const onScroll = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        const clamped = Math.min(600, Math.max(0, window.scrollY));
+        setHeroScrollY(clamped);
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
+  const tileShift = heroScrollY * 0.032;
 
   // Interactive WhatsApp Quick-Booking Builder State
   const [waName, setWaName] = useState('');
@@ -301,58 +323,80 @@ export function HomePage({
             <div className="lg:col-span-6 flex justify-center">
               <div className="grid grid-cols-4 grid-rows-4 gap-2.5 sm:gap-3 w-full max-w-[440px] aspect-square">
                 {/* Top tile: Antenatal */}
-                <button
-                  type="button"
-                  onClick={() => onBookWithPrefill({ departmentId: 'dept-obgyn' })}
-                  className="col-start-2 col-span-2 row-start-1 row-span-1 rounded-2xl bg-[#075B59] hover:bg-[#09706d] p-3 flex flex-col items-center justify-center text-center gap-1 cursor-pointer hero-tile-enter delay-2 bmc-card-lift"
+                <div
+                  className="col-start-2 col-span-2 row-start-1 row-span-1 flex"
+                  style={{ transform: `translate3d(0, ${-tileShift}px, 0)` }}
                 >
-                  <HeartHandshake className="w-6 h-6 text-[#C4A84A]" strokeWidth={1.75} />
-                  <span className="text-xs sm:text-sm font-semibold text-white">Antenatal</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => onBookWithPrefill({ departmentId: 'dept-obgyn' })}
+                    className="w-full h-full rounded-2xl bg-[#075B59] hover:bg-[#09706d] p-3 flex flex-col items-center justify-center text-center gap-1 cursor-pointer hero-tile-enter delay-2 bmc-card-lift"
+                  >
+                    <HeartHandshake className="w-6 h-6 text-[#C4A84A]" strokeWidth={1.75} />
+                    <span className="text-xs sm:text-sm font-semibold text-white">Antenatal</span>
+                  </button>
+                </div>
 
                 {/* Left tile: Children */}
-                <button
-                  type="button"
-                  onClick={() => onBookWithPrefill({ departmentId: 'dept-paediatrics' })}
-                  className="col-start-1 col-span-1 row-start-2 row-span-2 rounded-2xl bg-[#0D7563] hover:bg-[#108974] p-2.5 flex flex-col items-center justify-center text-center gap-1.5 cursor-pointer hero-tile-enter delay-3 bmc-card-lift"
+                <div
+                  className="col-start-1 col-span-1 row-start-2 row-span-2 flex"
+                  style={{ transform: `translate3d(${-tileShift * 0.75}px, ${tileShift * 0.35}px, 0)` }}
                 >
-                  <Baby className="w-6 h-6 text-white" strokeWidth={1.75} />
-                  <span className="text-xs font-semibold text-white leading-tight">Children</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => onBookWithPrefill({ departmentId: 'dept-paediatrics' })}
+                    className="w-full h-full rounded-2xl bg-[#0D7563] hover:bg-[#108974] p-2.5 flex flex-col items-center justify-center text-center gap-1.5 cursor-pointer hero-tile-enter delay-3 bmc-card-lift"
+                  >
+                    <Baby className="w-6 h-6 text-white" strokeWidth={1.75} />
+                    <span className="text-xs font-semibold text-white leading-tight">Children</span>
+                  </button>
+                </div>
 
-                {/* Center Focal Photo */}
-                <div className="col-start-2 col-span-2 row-start-2 row-span-2 rounded-2xl bg-white p-1.5 shadow-lg overflow-hidden hero-tile-enter delay-1 bmc-img-zoom">
-                  <SafeImage
-                    src={HOSPITAL_ASSETS.welcomeInterior}
-                    alt="Bethrafah Medical Centre healing atrium and reception"
-                    className="w-full h-full object-cover rounded-xl"
-                    fallbackTitle="Bethrafah Medical Centre"
-                  />
+                {/* Center Focal Photo with subtle Ken Burns breath */}
+                <div className="col-start-2 col-span-2 row-start-2 row-span-2 rounded-2xl bg-white p-1.5 shadow-lg overflow-hidden hero-tile-enter delay-1">
+                  <div className="w-full h-full rounded-xl overflow-hidden">
+                    <SafeImage
+                      src={HOSPITAL_ASSETS.welcomeInterior}
+                      alt="Bethrafah Medical Centre healing atrium and reception"
+                      className="w-full h-full object-cover bmc-hero-breath"
+                      fallbackTitle="Bethrafah Medical Centre"
+                    />
+                  </div>
                 </div>
 
                 {/* Right tile: Fertility & IVF */}
-                <button
-                  type="button"
-                  onClick={() => onBookWithPrefill({ departmentId: 'dept-fertility' })}
-                  className="col-start-4 col-span-1 row-start-2 row-span-2 rounded-2xl bg-[#C4A84A] hover:bg-[#d3b759] p-2.5 flex flex-col items-center justify-center text-center gap-1.5 cursor-pointer hero-tile-enter delay-4 bmc-card-lift"
+                <div
+                  className="col-start-4 col-span-1 row-start-2 row-span-2 flex"
+                  style={{ transform: `translate3d(${tileShift * 0.75}px, ${-tileShift * 0.35}px, 0)` }}
                 >
-                  <Flower2 className="w-6 h-6 text-[#052E27]" strokeWidth={1.75} />
-                  <span className="text-xs font-semibold text-[#052E27] leading-tight">
-                    Fertility & IVF
-                  </span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => onBookWithPrefill({ departmentId: 'dept-fertility' })}
+                    className="w-full h-full rounded-2xl bg-[#C4A84A] hover:bg-[#d3b759] p-2.5 flex flex-col items-center justify-center text-center gap-1.5 cursor-pointer hero-tile-enter delay-4 bmc-card-lift"
+                  >
+                    <Flower2 className="w-6 h-6 text-[#052E27]" strokeWidth={1.75} />
+                    <span className="text-xs font-semibold text-[#052E27] leading-tight">
+                      Fertility & IVF
+                    </span>
+                  </button>
+                </div>
 
                 {/* Bottom tile: Diagnostics & Family Care */}
-                <button
-                  type="button"
-                  onClick={() => onBookWithPrefill({ departmentId: 'dept-lab' })}
-                  className="col-start-2 col-span-2 row-start-4 row-span-1 rounded-2xl bg-[#075B59] hover:bg-[#09706d] p-3 flex flex-col items-center justify-center text-center gap-1 cursor-pointer hero-tile-enter delay-5 bmc-card-lift"
+                <div
+                  className="col-start-2 col-span-2 row-start-4 row-span-1 flex"
+                  style={{ transform: `translate3d(0, ${tileShift}px, 0)` }}
                 >
-                  <Microscope className="w-6 h-6 text-[#C4A84A]" strokeWidth={1.75} />
-                  <span className="text-xs sm:text-sm font-semibold text-white">
-                    Lab & Family Care
-                  </span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => onBookWithPrefill({ departmentId: 'dept-lab' })}
+                    className="w-full h-full rounded-2xl bg-[#075B59] hover:bg-[#09706d] p-3 flex flex-col items-center justify-center text-center gap-1 cursor-pointer hero-tile-enter delay-5 bmc-card-lift"
+                  >
+                    <Microscope className="w-6 h-6 text-[#C4A84A]" strokeWidth={1.75} />
+                    <span className="text-xs sm:text-sm font-semibold text-white">
+                      Lab & Family Care
+                    </span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -555,8 +599,8 @@ export function HomePage({
           <Reveal delayMs={80}>
             <div className="mt-4 rounded-2xl border border-[#C93B3B]/45 bg-white p-5 sm:px-6 sm:py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-start sm:items-center gap-3.5">
-                <div className="w-10 h-10 rounded-full bg-red-50 text-[#B92D2D] flex items-center justify-center shrink-0">
-                  <AlertTriangle className="w-5 h-5" />
+                <div className="relative w-10 h-10 rounded-full bg-red-50 text-[#B92D2D] flex items-center justify-center shrink-0 bmc-urgent-ring">
+                  <AlertTriangle className="w-5 h-5 relative z-10" />
                 </div>
                 <div>
                   <h3 className="text-base font-semibold text-[#073F35] font-sans">
