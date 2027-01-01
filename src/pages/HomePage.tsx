@@ -440,7 +440,9 @@ export function HomePage({
                   rel="noopener noreferrer"
                   className="text-sm font-semibold text-[#073F35] underline underline-offset-2 hover:text-[#075B59] tabular-nums inline-block"
                 >
-                  {settings.primaryPhone}
+                  {settings.whatsappNumber.startsWith('234')
+                    ? `0${settings.whatsappNumber.slice(3)}`
+                    : settings.whatsappNumber}
                 </a>
                 <p className="text-xs text-[#4B5D59]">Fast enquiries & booking messages</p>
               </div>

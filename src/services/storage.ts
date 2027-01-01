@@ -36,15 +36,37 @@ export function loadStore(): HospitalStore {
     if (mergedSettings.tagline === 'A Home of Healing') {
       mergedSettings.tagline = INITIAL_STORE.settings.tagline;
     }
+    if (mergedSettings.whatsappNumber === '2349030751073') {
+      mergedSettings.whatsappNumber = INITIAL_STORE.settings.whatsappNumber;
+    }
+    if (mergedSettings.primaryPhone === '09030751073') {
+      mergedSettings.primaryPhone = INITIAL_STORE.settings.primaryPhone;
+    }
+
+    const migratedDepartments = Array.isArray(parsed.departments)
+      ? parsed.departments.map((dept) =>
+          dept.whatToExpect?.includes('09030751073')
+            ? { ...dept, whatToExpect: dept.whatToExpect.replaceAll('09030751073', '09030751072') }
+            : dept
+        )
+      : INITIAL_STORE.departments;
+
+    const migratedFaqs = Array.isArray(parsed.faqs)
+      ? parsed.faqs.map((faq) =>
+          faq.answer?.includes('09030751073')
+            ? { ...faq, answer: faq.answer.replaceAll('09030751073', '09030751072') }
+            : faq
+        )
+      : INITIAL_STORE.faqs;
 
     return {
       settings: mergedSettings,
-      departments: Array.isArray(parsed.departments) ? parsed.departments : INITIAL_STORE.departments,
+      departments: migratedDepartments,
       doctors: migratedDoctors,
       appointments: migratedAppointments,
       messages: Array.isArray(parsed.messages) ? parsed.messages : INITIAL_STORE.messages,
       announcements: Array.isArray(parsed.announcements) ? parsed.announcements : INITIAL_STORE.announcements,
-      faqs: Array.isArray(parsed.faqs) ? parsed.faqs : INITIAL_STORE.faqs,
+      faqs: migratedFaqs,
       articles: Array.isArray(parsed.articles) ? parsed.articles : INITIAL_STORE.articles,
       testimonials: Array.isArray(parsed.testimonials) ? parsed.testimonials : INITIAL_STORE.testimonials,
       subscribers: Array.isArray(parsed.subscribers) ? parsed.subscribers : INITIAL_STORE.subscribers,

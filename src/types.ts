@@ -132,7 +132,7 @@ export interface SiteSettings {
   email: string;
   primaryPhone: string;
   secondaryPhone: string;
-  whatsappNumber: string; // international digits only e.g. 2349030751073
+  whatsappNumber: string; // international digits only e.g. 2347068248465
   address: string;
   openingHoursOutpatient: string;
   openingHoursEmergency: string;

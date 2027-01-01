@@ -25,9 +25,9 @@ export const INITIAL_STORE: HospitalStore = {
     hospitalName: 'Bethrafah Medical Centre',
     tagline: 'Caring for your body and soul',
     email: 'bethrafahmedicalcentre@gmail.com',
-    primaryPhone: '09030751073',
+    primaryPhone: '09030751072',
     secondaryPhone: '07068248465',
-    whatsappNumber: '2349030751073',
+    whatsappNumber: '2347068248465',
     address: 'No. 10, Chief House Close, Angwan Doka, New Nyanya, Nasarawa State',
     openingHoursOutpatient: 'Mon – Sat: 8:00 AM – 6:00 PM (Editable placeholder — confirm with management)',
     openingHoursEmergency: 'Emergency & Urgent Care: Contact hospital lines before arrival',
@@ -186,7 +186,7 @@ export const INITIAL_STORE: HospitalStore = {
         'Direct emergency phone access via official hospital numbers',
       ],
       whatToExpect:
-        'For life-threatening emergencies, do not wait for an online booking — call 09030751073 or 07068248465 immediately or proceed straight to the hospital.',
+        'For life-threatening emergencies, do not wait for an online booking — call 09030751072 or 07068248465 immediately or proceed straight to the hospital.',
       active: true,
       defaultDurationMinutes: 30,
     },
@@ -388,7 +388,7 @@ export const INITIAL_STORE: HospitalStore = {
       category: 'Emergency',
       question: 'What should I do in a medical emergency?',
       answer:
-        'Please do not wait for an online booking confirmation. Call our hospital lines immediately on 09030751073 or 07068248465, or visit us directly at No. 10, Chief House Close, Angwan Doka, New Nyanya, Nasarawa State.',
+        'Please do not wait for an online booking confirmation. Call our hospital lines immediately on 09030751072 or 07068248465, or visit us directly at No. 10, Chief House Close, Angwan Doka, New Nyanya, Nasarawa State.',
     },
   ],
   articles: [
